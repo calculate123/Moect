@@ -90,6 +90,17 @@ APPMSG_SUBTYPE = {
 
 KNOWN_BASE_TYPES = set(TYPE_NAMES) | set(range(1, 100)) | {10000, 10002}
 
+# WeChat creates an empty biz_message_N.db before the account has received any
+# service-account messages.  Different 4.x builds initialise that placeholder
+# with either just `TimeStamp` or both built-in metadata tables.  Neither has
+# a Name2Id or Msg_* table, so both are legitimate *empty* shards rather than
+# missing message data.  Keep this deliberately narrow: a real message shard
+# with an incomplete schema must still be rejected.
+EMPTY_BIZ_TABLES = frozenset({
+    frozenset({'TimeStamp'}),
+    frozenset({'TimeStamp', 'wcdb_builtin_compression_record'}),
+})
+
 
 def sqlite_text(value: bytes) -> str | bytes:
     """Some WeChat TEXT columns contain binary digests/compressed payloads.
@@ -450,7 +461,7 @@ class Wx4Data:
             con = self._open(rel)
             if shard:
                 tables = self.tables_of(con)
-                if shard.startswith('biz_message_') and tables == {'TimeStamp', 'wcdb_builtin_compression_record'}:
+                if shard.startswith('biz_message_') and frozenset(tables) in EMPTY_BIZ_TABLES:
                     continue
                 physical = {t for t in tables if re.fullmatch(r'(?:Biz)?Msg_[0-9a-f]{32}', t)}
                 conflicts = {t for t in physical if t.startswith('BizMsg_') and t[3:] in physical}

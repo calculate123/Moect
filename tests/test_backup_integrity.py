@@ -117,10 +117,17 @@ class BackupIntegrityTests(unittest.TestCase):
         with closing(Archive(self.library)) as archive:
             self.assertEqual(len(archive.data.msg_dbs), 2)
 
+    def test_timestamp_only_empty_biz_db_is_skipped(self):
+        # WeChat 4.x also initialises an unused service-account shard with only
+        # its TimeStamp metadata table (seen on Windows in December 2026).
+        self.add_shard('biz_message_0.db', ('TimeStamp',))
+        self.assert_count(12)
+        with closing(Archive(self.library)) as archive:
+            self.assertEqual(len(archive.data.msg_dbs), 2)
+
     def test_incomplete_shards_are_not_mistaken_for_empty_biz_dbs(self):
         for name, tables in (
             ('message_2.db', BIZ_METADATA),
-            ('biz_message_0.db', ('TimeStamp',)),
             ('biz_message_0.db', ('wcdb_builtin_compression_record',)),
             ('biz_message_0.db', BIZ_METADATA + ('unrelated',)),
             ('biz_message_0.db', ()),
